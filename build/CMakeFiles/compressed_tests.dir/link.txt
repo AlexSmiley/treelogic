@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/compressed_tests.dir/tests/compressed.cpp.o -o compressed_tests 

@@ -1,7 +1,0 @@
-treelogic_tests 3 0.00150996
-compressed_tests 3 0.00758822
-advanced_tests 3 0.00306268
-v04_tests 3 0.00418062
-v041_tests 3 0.00100553
-v05_tests 1 0.0241665
----

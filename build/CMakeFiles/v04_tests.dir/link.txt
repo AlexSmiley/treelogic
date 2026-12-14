@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/v04_tests.dir/tests/v04.cpp.o -o v04_tests 
