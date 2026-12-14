@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TreeLogic Lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">⊢</span> TreeLogic <span class="muted">Lab</span></div>
+    <nav>
+      <button class="tab active" data-tab="data">Data trees</button>
+      <button class="tab" data-tab="image">Image trees</button>
+    </nav>
+    <div id="status" class="status">connecting…</div>
+  </header>
+
+  <main>
+    <!-- ================= DATA ================= -->
+    <section id="tab-data" class="panel active">
+      <div class="grid two">
+        <div class="card">
+          <h2>Store an item</h2>
+          <p class="hint">Every item is inserted into all five trees at once. Text, or any file — it is stored as raw bytes.</p>
+          <textarea id="item-text" rows="3" placeholder="Type text, e.g. hello">hello</textarea>
+          <div class="row">
+            <button id="btn-insert" class="primary">Insert</button>
+            <button id="btn-contains">Search</button>
+            <label class="file">Insert a file…<input type="file" id="item-file" multiple></label>
+          </div>
+          <div class="row">
+            <span class="muted small">Examples:</span>
+            <button class="chip" data-example="words">20 words</button>
+            <button class="chip" data-example="paths">file paths</button>
+            <button class="chip" data-example="prefixes">prefixes (a, ab, abc…)</button>
+            <button class="chip" data-example="binary">binary blobs</button>
+            <button id="btn-reset" class="chip danger">reset</button>
+          </div>
+          <div id="bit-path" class="bitpath"></div>
+          <div id="op-result"></div>
+        </div>
+
+        <div class="card">
+          <h2>Stored items <span id="data-summary" class="muted small"></span></h2>
+          <p class="hint">Listed in sorted order by walking the BinaryTree. Bits show the first 3 bytes of each 0/1 path.</p>
+          <div class="scroll"><table id="items"><thead><tr><th>item</th><th>bytes</th><th>bit path</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Benchmark the trees</h2>
+        <p class="hint">Fresh trees, random keys: insert all, look all up, then look up absent keys. A hash set is included as a non-tree reference.</p>
+        <div class="row">
+          <label>keys <input id="bench-count" type="number" value="50000" min="1" max="500000"></label>
+          <label>bytes per key <input id="bench-length" type="number" value="16" min="1" max="256"></label>
+          <button id="btn-bench" class="primary">Run benchmark</button>
+        </div>
+        <div id="bench"></div>
+      </div>
+    </section>
+
+    <!-- ================= IMAGES ================= -->
+    <section id="tab-image" class="panel">
+      <div class="card">
+        <h2>Load an image</h2>
+        <div class="row">
+          <button class="chip" data-image="checker">checkerboard</button>
+          <button class="chip" data-image="shapes">flat shapes</button>
+          <button class="chip" data-image="gradient">gradient</button>
+          <button class="chip" data-image="noise">noise</button>
+          <label class="file">Your image…<input type="file" id="image-file" accept="image/*"></label>
+          <label>size <select id="image-size"><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+          <label>PAQO tile <input id="tile" type="number" value="32" min="1" max="1024"></label>
+        </div>
+        <p class="hint">Pixels are decoded in the browser and sent to the backend as raw RGB. The backend builds a PixelTree (colour octree + spatial quadtree) and a PAQO tile store, then checks both rebuild the image exactly.</p>
+      </div>
+
+      <div class="grid two">
+        <div class="card">
+          <h2>Image <span class="muted small">click a pixel</span></h2>
+          <div class="row">
+            <label class="toggle"><input type="checkbox" id="show-regions"> quadtree regions</label>
+            <label class="toggle"><input type="checkbox" id="show-match" checked> highlight same colour</label>
+            <label>show <select id="view"><option value="original">original (browser)</option><option value="pixeltree">rebuilt by PixelTree</option><option value="paqo">rebuilt by PAQO</option></select></label>
+          </div>
+          <div class="canvas-wrap"><canvas id="canvas" width="256" height="256"></canvas><canvas id="overlay" width="256" height="256"></canvas></div>
+        </div>
+
+        <div class="card">
+          <h2>What the trees say</h2>
+          <div id="image-stats" class="muted">Load an image to begin.</div>
+          <div id="pixel-info"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
