@@ -42,8 +42,7 @@ int main() {
 
     // Images: 3x2, two colours
     CHECK(call("GET", "/api/image/pixel").status == 400);  // nothing loaded yet
-    std::string red = "\xff\x00\x00", blue = std::string("\x00\x00\xff", 3);
-    red = std::string(red.data(), 3);
+    const std::string red("\xff\x00\x00", 3), blue("\x00\x00\xff", 3);  // explicit length: they contain zero bytes
     std::string rgb = red + red + blue + red + blue + blue;
     CHECK(call("POST", "/api/image", {{"width", "3"}, {"height", "3"}}, rgb).status == 400);  // wrong size
     r = call("POST", "/api/image", {{"width", "3"}, {"height", "2"}, {"tile", "2"}}, rgb);
