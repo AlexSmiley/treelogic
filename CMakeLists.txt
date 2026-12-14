@@ -22,3 +22,7 @@ add_test(NAME advanced_tests COMMAND advanced_tests)
 add_executable(v04_tests tests/v04.cpp)
 target_link_libraries(v04_tests PRIVATE treelogic)
 add_test(NAME v04_tests COMMAND v04_tests)
+
+add_executable(v041_tests tests/v041.cpp)
+target_link_libraries(v041_tests PRIVATE treelogic)
+add_test(NAME v041_tests COMMAND v041_tests)
