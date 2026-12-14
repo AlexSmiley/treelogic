@@ -14,3 +14,7 @@ target_link_libraries(compressed_tests PRIVATE treelogic)
 add_test(NAME compressed_tests COMMAND compressed_tests)
 add_executable(treelogic_bench benchmarks/compare.cpp)
 target_link_libraries(treelogic_bench PRIVATE treelogic)
+
+add_executable(advanced_tests tests/advanced.cpp)
+target_link_libraries(advanced_tests PRIVATE treelogic)
+add_test(NAME advanced_tests COMMAND advanced_tests)
