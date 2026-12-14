@@ -1,0 +1,14 @@
+# TreeLogic V0.2
+Experimental C++23 binary and pixel trees.
+
+BinaryTree stores byte sequences as one-bit trie paths, supports exact membership and reconstructs all unique sequences. Empty sequences and prefix keys are supported. File metadata, arbitrary substring search and disk persistence are not implemented.
+
+PixelTree builds an RGB octree (eight levels) with coordinate postings and a spatial quadtree with uniform-region leaves. Supports exact color search, coordinate lookup and lossless RGB reconstruction, including odd and rectangular dimensions. Input is decoded RGB, not PNG/JPEG files. Immutable image after construction.
+
+Build and test:
+```sh
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+Dense child arrays are a baseline, not a compression claim. Next: sparse nodes, compressed paths, file codecs, persistence and comparative benchmarks. CI results must be checked independently.
