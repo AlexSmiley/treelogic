@@ -32,3 +32,16 @@ target_link_libraries(v05_tests PRIVATE treelogic)
 add_test(NAME v05_tests COMMAND v05_tests)
 add_executable(treelogic_full_bench benchmarks/full.cpp)
 target_link_libraries(treelogic_full_bench PRIVATE treelogic)
+
+# Web demo: C++ backend serving the UI in web/ and a JSON API over the trees.
+add_executable(treelogic_server server/main.cpp)
+target_link_libraries(treelogic_server PRIVATE treelogic)
+target_compile_definitions(treelogic_server PRIVATE TREELOGIC_WEB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/web")
+if(WIN32)
+  target_link_libraries(treelogic_server PRIVATE ws2_32)
+endif()
+
+add_executable(server_api_tests tests/server_api.cpp)
+target_link_libraries(server_api_tests PRIVATE treelogic)
+target_include_directories(server_api_tests PRIVATE server)
+add_test(NAME server_api_tests COMMAND server_api_tests)

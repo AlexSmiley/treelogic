@@ -91,6 +91,12 @@ public:
         return image;
     }
 
+    // Calls f(x, y, w, h, color) for every leaf (single-colour) region of the quadtree.
+    template <class F>
+    void for_each_region(F&& f) const {
+        visit_leaves(0, {0, 0, width_, height_}, f);
+    }
+
     std::size_t spatial_nodes() const { return region_count_; }
     std::size_t color_nodes() const { return octree_.size(); }
 
@@ -204,6 +210,18 @@ private:
         auto parts = quarters(r);
         for (unsigned q = 0; q < 4; ++q)
             if (!empty(parts[q])) paint(image, region.first_child + q, parts[q]);
+    }
+
+    template <class F>
+    void visit_leaves(std::uint32_t id, Rect r, F& f) const {
+        const Region& region = regions_[id];
+        if (!region.first_child) {
+            f(r.x, r.y, r.w, r.h, region.color);
+            return;
+        }
+        auto parts = quarters(r);
+        for (unsigned q = 0; q < 4; ++q)
+            if (!empty(parts[q])) visit_leaves(region.first_child + q, parts[q], f);
     }
 
     std::size_t count_regions(std::uint32_t id, Rect r) const {
