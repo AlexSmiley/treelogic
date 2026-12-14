@@ -5,6 +5,8 @@ BinaryTree stores byte sequences as one-bit trie paths, supports exact membershi
 
 PixelTree builds an RGB octree (eight levels) with coordinate postings and a spatial quadtree with uniform-region leaves. Supports exact color search, coordinate lookup and lossless RGB reconstruction, including odd and rectangular dimensions. Input is decoded RGB, not PNG/JPEG files. Immutable image after construction.
 
+Code layout (`include/`): `core.hpp` shared types, `trie.hpp` + `binary_tree.hpp` bit-level tree, `postings.hpp` + `pixel_tree.hpp` colour octree and spatial quadtree, `bart.hpp` adaptive radix tree, `patricia.hpp`, `avl.hpp`, `compressed.hpp`, `paqo.hpp` tiled images, `chunks.hpp`, `archive.hpp`. `treelogic.hpp` includes the core set. Each header starts with a comment explaining its algorithm; format with the included `.clang-format`.
+
 Build and test:
 ```sh
 cmake -S . -B build

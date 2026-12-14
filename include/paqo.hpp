@@ -1,49 +1,223 @@
 #pragma once
-#include "treelogic.hpp"
+// PAQO: tile-based image store.
+//
+// The image is cut into square tiles (default 32x32). Each distinct tile is
+// stored once (identical tiles share one copy) in the cheapest of three forms:
+//   uniform - one colour, no payload
+//   palette - up to 256 colours plus a packed index per pixel (1-8 bits each)
+//   raw     - 3 bytes per pixel, when a palette would not be smaller
+// A colour index (Postings) answers "which pixels have colour c?".
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <limits>
+#include <span>
+#include <stdexcept>
 #include <unordered_map>
+#include <vector>
+
+#include "core.hpp"
+#include "postings.hpp"
+
 namespace treelogic {
+
 class PAQO {
- struct Tile {size_t w,h;std::vector<RGB> palette;Bytes payload;bool raw=false;unsigned bits=8;};
- size_t w,h,side;std::vector<Tile> tiles;std::vector<size_t> refs;
- detail::Postings postings;
- static unsigned color(RGB p){return (unsigned(p.r)<<16)|(unsigned(p.g)<<8)|p.b;}
- static std::uint64_t hash(std::span<const std::uint8_t> b,std::uint64_t seed){std::uint64_t x=seed^0x9e3779b97f4a7c15ULL;for(auto v:b){x^=v;x*=0x100000001b3ULL;}return x^(x>>29);}
- // LSB-first bit packing; layout identical to the original bit-by-bit loops.
- static void put(Bytes& out,size_t i,unsigned bits,unsigned v){auto pos=i*bits;auto byte=pos/8,off=pos%8;out[byte]|=uint8_t(v<<off);if(off+bits>8)out[byte+1]|=uint8_t(v>>(8-off));}
- static unsigned get(const Bytes& in,size_t i,unsigned bits){auto pos=i*bits;auto byte=pos/8,off=pos%8;unsigned v=in[byte];if(off+bits>8)v|=unsigned(in[byte+1])<<8;return (v>>off)&((1u<<bits)-1);}
- static RGB decode(const Tile& t,size_t i){if(t.raw)return {t.payload[3*i],t.payload[3*i+1],t.payload[3*i+2]};if(t.payload.empty())return t.palette[0];return t.palette[get(t.payload,i,t.bits)];}
 public:
- PAQO(size_t width,size_t height,std::span<const RGB> pixels,size_t tile=32):w(width),h(height),side(tile){
- if(!w||!h||!side||w>std::numeric_limits<size_t>::max()/h||pixels.size()!=w*h)throw std::invalid_argument("dimensions");
- // Per-tile palette lookup: open-addressed table, reset per tile by generation stamp.
- constexpr unsigned slots=1024;std::array<std::uint32_t,slots> key{},stamp{};std::array<std::uint16_t,slots> slot_id{};std::uint32_t gen=0;
- std::unordered_map<std::uint64_t,std::vector<size_t>> intern;std::vector<Bytes> raws;Bytes raw;Bytes ids;
- for(size_t y=0;y<h;y+=std::min(side,h-y))for(size_t x=0;x<w;x+=std::min(side,w-x)){
- Tile t{std::min(side,w-x),std::min(side,h-y),{},{},false};raw.clear();ids.clear();++gen;bool overflow=false;
- for(size_t j=0;j<t.h;++j){auto row=pixels.subspan((y+j)*w+x,t.w);for(auto p:row){raw.insert(raw.end(),{p.r,p.g,p.b});if(overflow)continue;auto c=color(p);auto s=(c*2654435761u)>>22;
-  while(stamp[s]==gen&&key[s]!=c)s=(s+1)&(slots-1);
-  if(stamp[s]!=gen){if(t.palette.size()==256){overflow=true;continue;}stamp[s]=gen;key[s]=c;slot_id[s]=uint16_t(t.palette.size());t.palette.push_back(p);}
-  ids.push_back(uint8_t(slot_id[s]));}}
- Bytes key_dims;for(auto n:{t.w,t.h})for(size_t i=0;i<sizeof(size_t);++i)key_dims.push_back(static_cast<uint8_t>(n>>(8*i)));
- auto hv=hash(raw,hash(key_dims,0));auto& bucket=intern[hv];size_t found=tiles.size();
- for(auto id:bucket)if(tiles[id].w==t.w&&tiles[id].h==t.h&&raws[id]==raw){found=id;break;}
- if(found!=tiles.size()){refs.push_back(found);continue;}
- if(!overflow&&t.palette.size()==1){}
- else{unsigned bits=1;if(!overflow)while((1u<<bits)<t.palette.size())++bits;auto packed_size=(ids.size()*bits+7)/8;
-  if(overflow||t.palette.size()*3+packed_size>=raw.size()){t.raw=true;t.palette.clear();t.payload=raw;}
-  else{t.bits=bits;t.payload.assign(packed_size,0);for(size_t i=0;i<ids.size();++i)put(t.payload,i,bits,ids[i]);}}
- bucket.push_back(tiles.size());raws.push_back(raw);refs.push_back(tiles.size());tiles.push_back(std::move(t));}
- postings.build(pixels.size(),[&](size_t i){return color(pixels[i]);});}
- RGB at(size_t x,size_t y)const{if(x>=w||y>=h)throw std::out_of_range("pixel");auto cols=1+(w-1)/side;auto& t=tiles[refs[(y/side)*cols+x/side]];return decode(t,(y%side)*t.w+x%side);}
- std::vector<RGB> reconstruct()const{std::vector<RGB> out(w*h);auto cols=1+(w-1)/side;
-  for(size_t r=0;r<refs.size();++r){auto& t=tiles[refs[r]];auto x0=(r%cols)*side,y0=(r/cols)*side;
-   for(size_t j=0;j<t.h;++j){auto* dst=out.data()+(y0+j)*w+x0;
-    if(t.raw)for(size_t i=0;i<t.w;++i){auto k=3*(j*t.w+i);dst[i]={t.payload[k],t.payload[k+1],t.payload[k+2]};}
-    else if(t.payload.empty())std::fill_n(dst,t.w,t.palette[0]);
-    else for(size_t i=0;i<t.w;++i)dst[i]=t.palette[get(t.payload,j*t.w+i,t.bits)];}}
-  return out;}
- std::vector<size_t> find(RGB p)const{auto c=color(p);auto it=std::lower_bound(postings.keys.begin(),postings.keys.end(),c);if(it==postings.keys.end()||*it!=c)return {};auto r=postings.range(size_t(it-postings.keys.begin()));return {r.begin(),r.end()};}
- size_t unique_tiles()const{return tiles.size();}
- size_t encoded_payload_bytes()const{size_t n=refs.size()*sizeof(size_t);for(auto& t:tiles)n+=t.palette.size()*3+t.payload.size();return n;}
+    PAQO(std::size_t width, std::size_t height, std::span<const RGB> pixels, std::size_t tile = 32)
+        : width_(width), height_(height), side_(tile) {
+        if (!width || !height || !tile || width > std::numeric_limits<std::size_t>::max() / height ||
+            pixels.size() != width * height)
+            throw std::invalid_argument("dimensions");
+
+        TileBuilder builder;
+        // Tiles to dedupe against: hash of the raw bytes -> candidate tile ids.
+        std::unordered_map<std::uint64_t, std::vector<std::size_t>> by_hash;
+        std::vector<Bytes> raw_of_tile;  // raw bytes of each stored tile, for exact comparison
+
+        for (std::size_t y = 0; y < height; y += side_) {
+            for (std::size_t x = 0; x < width; x += side_) {
+                std::size_t tw = std::min(side_, width - x), th = std::min(side_, height - y);
+                builder.scan(pixels, width, x, y, tw, th);
+
+                // Hash collisions are resolved by comparing the actual bytes.
+                auto& candidates = by_hash[hash_tile(tw, th, builder.raw)];
+                auto same = std::find_if(candidates.begin(), candidates.end(), [&](std::size_t id) {
+                    return tiles_[id].w == tw && tiles_[id].h == th && raw_of_tile[id] == builder.raw;
+                });
+                if (same != candidates.end()) {
+                    refs_.push_back(*same);
+                    continue;
+                }
+                candidates.push_back(tiles_.size());
+                refs_.push_back(tiles_.size());
+                raw_of_tile.push_back(builder.raw);
+                tiles_.push_back(builder.encode(tw, th));
+            }
+        }
+        postings_.build(pixels.size(), [&](std::size_t i) { return color_key(pixels[i]); });
+    }
+
+    RGB at(std::size_t x, std::size_t y) const {
+        if (x >= width_ || y >= height_) throw std::out_of_range("pixel");
+        const Tile& t = tiles_[refs_[(y / side_) * tile_columns() + x / side_]];
+        return t.pixel((y % side_) * t.w + x % side_);
+    }
+
+    std::vector<RGB> reconstruct() const {
+        std::vector<RGB> image(width_ * height_);
+        for (std::size_t r = 0; r < refs_.size(); ++r) {
+            const Tile& t = tiles_[refs_[r]];
+            std::size_t x0 = (r % tile_columns()) * side_, y0 = (r / tile_columns()) * side_;
+            for (std::size_t j = 0; j < t.h; ++j) {
+                RGB* row = image.data() + (y0 + j) * width_ + x0;
+                if (t.payload.empty() && !t.raw) {
+                    std::fill_n(row, t.w, t.palette[0]);  // uniform tile
+                } else {
+                    for (std::size_t i = 0; i < t.w; ++i) row[i] = t.pixel(j * t.w + i);
+                }
+            }
+        }
+        return image;
+    }
+
+    // Row-major pixel indices (y * width + x) with colour p, ascending.
+    std::vector<std::size_t> find(RGB p) const {
+        std::uint32_t key = color_key(p);
+        auto it = std::lower_bound(postings_.keys.begin(), postings_.keys.end(), key);
+        if (it == postings_.keys.end() || *it != key) return {};
+        auto group = postings_.group(static_cast<std::size_t>(it - postings_.keys.begin()));
+        return {group.begin(), group.end()};
+    }
+
+    std::size_t unique_tiles() const { return tiles_.size(); }
+
+    // Tile references + palettes + payloads (excludes postings and metadata).
+    std::size_t encoded_payload_bytes() const {
+        std::size_t bytes = refs_.size() * sizeof(std::size_t);
+        for (const Tile& t : tiles_) bytes += t.palette.size() * 3 + t.payload.size();
+        return bytes;
+    }
+
+private:
+    struct Tile {
+        std::size_t w, h;
+        std::vector<RGB> palette;
+        Bytes payload;      // raw RGB bytes, or packed palette indices
+        bool raw = false;
+        unsigned bits = 8;  // bits per packed palette index
+
+        RGB pixel(std::size_t i) const {
+            if (raw) return {payload[3 * i], payload[3 * i + 1], payload[3 * i + 2]};
+            if (payload.empty()) return palette[0];
+            return palette[read_bits(payload, i, bits)];
+        }
+    };
+
+    // Collects one tile's raw bytes and palette. Reused across tiles so its
+    // buffers and lookup table are allocated only once.
+    struct TileBuilder {
+        static constexpr unsigned kSlots = 1024;  // open-addressing table, > 256 colours
+        static constexpr std::size_t kMaxPalette = 256;
+
+        Bytes raw;
+        std::vector<RGB> palette;
+        Bytes palette_index;  // one palette index per pixel
+        bool too_many_colors = false;
+
+        // Table entries are valid only when stamp == current generation, so
+        // starting a new tile clears the table in O(1).
+        std::array<std::uint32_t, kSlots> slot_color{}, slot_stamp{};
+        std::array<std::uint8_t, kSlots> slot_index{};
+        std::uint32_t generation = 0;
+
+        void scan(std::span<const RGB> pixels, std::size_t width, std::size_t x, std::size_t y,
+                  std::size_t tw, std::size_t th) {
+            raw.clear();
+            palette.clear();
+            palette_index.clear();
+            too_many_colors = false;
+            ++generation;
+            for (std::size_t j = 0; j < th; ++j) {
+                for (RGB p : pixels.subspan((y + j) * width + x, tw)) {
+                    raw.insert(raw.end(), {p.r, p.g, p.b});
+                    if (!too_many_colors) add_to_palette(p);
+                }
+            }
+        }
+
+        void add_to_palette(RGB p) {
+            std::uint32_t color = color_key(p);
+            unsigned slot = (color * 2654435761u) >> 22;  // Knuth multiplicative hash -> 10 bits
+            while (slot_stamp[slot] == generation && slot_color[slot] != color) slot = (slot + 1) % kSlots;
+
+            if (slot_stamp[slot] != generation) {  // new colour
+                if (palette.size() == kMaxPalette) {
+                    too_many_colors = true;
+                    return;
+                }
+                slot_stamp[slot] = generation;
+                slot_color[slot] = color;
+                slot_index[slot] = static_cast<std::uint8_t>(palette.size());
+                palette.push_back(p);
+            }
+            palette_index.push_back(slot_index[slot]);
+        }
+
+        Tile encode(std::size_t tw, std::size_t th) const {
+            Tile t{tw, th, {}, {}, false};
+            if (!too_many_colors && palette.size() == 1) {
+                t.palette = palette;  // uniform
+                return t;
+            }
+            unsigned bits = 1;
+            while ((1u << bits) < palette.size()) ++bits;
+            std::size_t packed_size = (palette_index.size() * bits + 7) / 8;
+
+            if (too_many_colors || palette.size() * 3 + packed_size >= raw.size()) {
+                t.raw = true;
+                t.payload = raw;
+                return t;
+            }
+            t.palette = palette;
+            t.bits = bits;
+            t.payload.assign(packed_size, 0);
+            for (std::size_t i = 0; i < palette_index.size(); ++i) write_bits(t.payload, i, bits, palette_index[i]);
+            return t;
+        }
+    };
+
+    static std::uint32_t color_key(RGB p) { return (std::uint32_t(p.r) << 16) | (std::uint32_t(p.g) << 8) | p.b; }
+
+    // FNV-1a over tile dimensions and bytes.
+    static std::uint64_t hash_tile(std::size_t w, std::size_t h, const Bytes& raw) {
+        std::uint64_t hash = 0xcbf29ce484222325ULL;
+        auto mix = [&](std::uint64_t v) { hash = (hash ^ v) * 0x100000001b3ULL; };
+        mix(w);
+        mix(h);
+        for (std::uint8_t b : raw) mix(b);
+        return hash;
+    }
+
+    // Packed values are stored LSB-first: value i occupies bits [i*bits, i*bits + bits).
+    // With bits <= 8 a value spans at most two bytes.
+    static void write_bits(Bytes& out, std::size_t i, unsigned bits, unsigned value) {
+        std::size_t pos = i * bits, byte = pos / 8, offset = pos % 8;
+        out[byte] |= static_cast<std::uint8_t>(value << offset);
+        if (offset + bits > 8) out[byte + 1] |= static_cast<std::uint8_t>(value >> (8 - offset));
+    }
+    static unsigned read_bits(const Bytes& in, std::size_t i, unsigned bits) {
+        std::size_t pos = i * bits, byte = pos / 8, offset = pos % 8;
+        unsigned window = in[byte];
+        if (offset + bits > 8) window |= unsigned(in[byte + 1]) << 8;
+        return (window >> offset) & ((1u << bits) - 1);
+    }
+
+    std::size_t tile_columns() const { return (width_ + side_ - 1) / side_; }
+
+    std::size_t width_, height_, side_;
+    std::vector<Tile> tiles_;
+    std::vector<std::size_t> refs_;  // tile id for each tile position, row-major
+    detail::Postings postings_;
 };
-}
+
+}  // namespace treelogic
