@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/treelogic_tests.dir/tests/test.cpp.o -o treelogic_tests 

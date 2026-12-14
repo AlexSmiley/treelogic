@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/treelogic_full_bench.dir/benchmarks/full.cpp.o -o treelogic_full_bench 

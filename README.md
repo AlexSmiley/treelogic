@@ -1,4 +1,4 @@
-# TreeLogic V0.2
+# TreeLogic V0.5
 Experimental C++23 binary and pixel trees.
 
 BinaryTree stores byte sequences as one-bit trie paths, supports exact membership and reconstructs all unique sequences. Empty sequences and prefix keys are supported. File metadata, arbitrary substring search and disk persistence are not implemented.
@@ -11,4 +11,6 @@ cmake -S . -B build
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
-Dense child arrays are a baseline, not a compression claim. Next: sparse nodes, compressed paths, file codecs, persistence and comparative benchmarks. CI results must be checked independently.
+Benchmark every engine (time and heap per key/pixel): `build/treelogic_full_bench [keys] [image_side]`. See research/V0.5.md for measured results and which tree shape to use.
+
+BinaryTree's dense child arrays are a baseline, not a compression claim. Next: sparse nodes, compressed paths, file codecs, persistence and comparative benchmarks. CI results must be checked independently.
